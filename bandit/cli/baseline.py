@@ -135,11 +135,14 @@ def main():
 def baseline_setup():
     """Baseline setup by creating temp folder and resetting repo."""
     d = tempfile.mkdtemp()
-    yield d
-    shutil.rmtree(d, True)
-
-    if repo:
-        repo.head.reset(commit=current_commit, working_tree=True)
+    try:
+        yield d
+    finally:
+        try:
+            shutil.rmtree(d, True)
+        finally:
+            if repo:
+                repo.head.reset(commit=current_commit, working_tree=True)
 
 
 # #################### Setup logging ##########################################
