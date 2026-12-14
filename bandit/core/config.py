@@ -234,6 +234,9 @@ class BanditConfig:
 
     def validate(self, path):
         """Validate the config data."""
+        if not isinstance(self._config, dict):
+            raise utils.ConfigError("Error parsing file.", path)
+
         legacy = False
         message = (
             "Config file has an include or exclude reference "

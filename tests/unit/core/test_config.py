@@ -2,6 +2,7 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 import os
+import re
 import tempfile
 import textwrap
 import uuid
@@ -55,7 +56,10 @@ class TestInit(testtools.TestCase):
 
         cfg_file = os.path.join(os.getcwd(), "notafile")
         self.assertRaisesRegex(
-            utils.ConfigError, cfg_file, config.BanditConfig, cfg_file
+            utils.ConfigError,
+            re.escape(cfg_file),
+            config.BanditConfig,
+            cfg_file,
         )
 
     def test_yaml_invalid(self):
@@ -66,8 +70,51 @@ class TestInit(testtools.TestCase):
         invalid_yaml = "- [ something"
         f = self.useFixture(TempFile(invalid_yaml))
         self.assertRaisesRegex(
-            utils.ConfigError, f.name, config.BanditConfig, f.name
+            utils.ConfigError, re.escape(f.name), config.BanditConfig, f.name
         )
+
+    def test_empty_yaml_config(self):
+        # An empty YAML file parses to None and must raise ConfigError,
+        # not TypeError from "'profiles' in None".
+        f = self.useFixture(TempFile(""))
+        self.assertRaisesRegex(
+            utils.ConfigError, re.escape(f.name), config.BanditConfig, f.name
+        )
+
+    def test_scalar_yaml_config(self):
+        # Scalar YAML roots (str/int/bool) must raise ConfigError.
+        # The string "profiles" is included because it would otherwise
+        # pass a naive substring check in validate().
+        for contents in ("foo", "profiles", "123", "true"):
+            with self.subTest(contents=contents):
+                f = self.useFixture(TempFile(contents))
+                self.assertRaisesRegex(
+                    utils.ConfigError,
+                    re.escape(f.name),
+                    config.BanditConfig,
+                    f.name,
+                )
+                with self.assertRaises(utils.ConfigError) as cm:
+                    config.BanditConfig(f.name)
+                self.assertIn("Error parsing file.", cm.exception.message)
+
+    def test_list_yaml_config(self):
+        # List YAML roots must raise ConfigError.
+        for contents in ("- item1\n- item2", "[]"):
+            with self.subTest(contents=contents):
+                f = self.useFixture(TempFile(contents))
+                self.assertRaisesRegex(
+                    utils.ConfigError,
+                    re.escape(f.name),
+                    config.BanditConfig,
+                    f.name,
+                )
+
+    def test_empty_mapping_yaml_config(self):
+        # An empty mapping ({}) is valid and must validate cleanly.
+        f = self.useFixture(TempFile("{}"))
+        b_config = config.BanditConfig(f.name)
+        self.assertEqual({}, b_config.config)
 
 
 class TestGetOption(testtools.TestCase):
